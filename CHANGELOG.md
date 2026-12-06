@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Tested on Omarchy 4.6.0 (Qt 6.12.1): works unchanged.
+- Dependencies: sha2 0.11.3 (0.11.2 was yanked); lockfile refreshed (cc 1.13.0, memchr 2.8.4).
+- CI: Rust 1.100.1, cargo-deny-action 2.1.5, actions/setup-node 7.2.0.
 
 ## 0.1.1 — 2026-11-27
 
