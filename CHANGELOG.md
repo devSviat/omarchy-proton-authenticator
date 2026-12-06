@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Tested on Omarchy 4.6.0 (Qt 6.12.1): works unchanged.
+
 ## 0.1.1 — 2026-11-27
 
 - Security: `ctutils` 0.4.3 → 0.4.8, fixing [RUSTSEC-2026-0385](https://rustsec.org/advisories/RUSTSEC-2026-0385)
