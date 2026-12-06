@@ -18,7 +18,7 @@ were not audited, and nothing here is a claim about them.
 
 ## Requirements
 
-- Omarchy 4 (developed and tested on 4.0.6).
+- Omarchy 4: developed on 4.0.6, tested on 4.5.0 and 4.6.0.
 - The official app, `proton-authenticator` 1.1.x (AUR: `proton-authenticator-bin`), set
   up and synced at least once, with its key stored in the system keyring (the default).
 - A Secret Service keyring. Omarchy ships `gnome-keyring`.
