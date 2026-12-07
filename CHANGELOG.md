@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 — 2026-12-07
 
 - Tested on Omarchy 4.6.0 (Qt 6.12.1): works unchanged.
 - Dependencies: sha2 0.11.3 (0.11.2 was yanked); lockfile refreshed (cc 1.13.0, memchr 2.8.4).
