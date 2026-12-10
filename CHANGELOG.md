@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Security: serde_json 1.0.154 → 1.0.157, fixing [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649),
+  [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650) and
+  [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659); serde 1.0.230 (1.0.229 was yanked).
+- Tested on Omarchy 4.6.1: works unchanged.
+- Dependencies: lockfile refreshed (ctutils 0.4.9, getrandom 0.4.4, hybrid-array 0.4.16, r-efi 7.2.0 and others).
+- CI: dtolnay/rust-toolchain pinned to its 2026-12-10 master.
+
 ## 0.1.2 — 2026-12-07
 
 - Tested on Omarchy 4.6.0 (Qt 6.12.1): works unchanged.
