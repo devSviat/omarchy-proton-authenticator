@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.3 — 2026-12-10
 
 - Security: serde_json 1.0.154 → 1.0.157, fixing [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649),
   [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650) and
