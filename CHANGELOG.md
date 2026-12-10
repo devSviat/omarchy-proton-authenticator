@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Tested on Omarchy 4.6.1: works unchanged.
+
 ## 0.1.2 — 2026-12-07
 
 - Tested on Omarchy 4.6.0 (Qt 6.12.1): works unchanged.
