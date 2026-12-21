@@ -88,8 +88,8 @@ fn loads_key_ref_and_items() {
     items.sort_by(|a, b| a.id.cmp(&b.id));
     assert_eq!(items.len(), 2);
     assert_eq!(items[0].id, "item-1");
-    assert_eq!(items[0].issuer, "GitHub");
-    assert_eq!(items[0].name, "me@example.com");
+    assert_eq!(items[0].issuer.as_deref(), Some("GitHub"));
+    assert_eq!(items[0].name.as_deref(), Some("me@example.com"));
     assert_eq!(items[0].data, vec![1; 40]);
 }
 
@@ -660,4 +660,41 @@ fn many_pointers_to_one_large_payload_are_rejected_without_copying() {
         ErrorCode::VaultFormatChanged
     );
     assert!(started.elapsed() < Duration::from_secs(2));
+}
+
+#[test]
+fn v5_items_load_without_cleartext_labels() {
+    let tmp = TempDir::new().unwrap();
+    let v5 = obj(vec![
+        ("id", s("item-5")),
+        ("order", Value::Int(5)),
+        ("__encryptedData", bytes(&[5; 40])),
+    ]);
+    write_vault(tmp.path(), &key_ref(), &[item(1), v5]);
+
+    let (_, mut items) = vault(tmp.path()).load().unwrap();
+    items.sort_by(|a, b| a.id.cmp(&b.id));
+    assert_eq!(items[0].issuer.as_deref(), Some("GitHub"));
+    assert_eq!(items[1].id, "item-5");
+    assert_eq!(items[1].issuer, None);
+    assert_eq!(items[1].name, None);
+    assert_eq!(items[1].data, vec![5; 40]);
+}
+
+#[test]
+fn cleartext_labels_of_the_wrong_type_are_a_format_change() {
+    for label in [Value::Null, Value::Undefined, Value::Int(1)] {
+        let tmp = TempDir::new().unwrap();
+        let bad = obj(vec![
+            ("id", s("item-1")),
+            ("name", label),
+            ("order", Value::Int(1)),
+            ("__encryptedData", bytes(&[1; 40])),
+        ]);
+        write_vault(tmp.path(), &key_ref(), &[bad]);
+        assert_eq!(
+            vault(tmp.path()).load().unwrap_err(),
+            ErrorCode::VaultFormatChanged
+        );
+    }
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fix: Proton Authenticator 1.1.7 (database v5) no longer stores the issuer and account
+  labels in cleartext, and every panel showed "Vault format not recognised". The helper
+  now reads the labels from the decrypted item, falling back to the cleartext copy that
+  records not rewritten since the upgrade still carry. Privacy mode decrypts such items
+  for their labels only and still computes at most one code.
+
 ## 0.1.3 — 2026-12-10
 
 - Security: serde_json 1.0.154 → 1.0.157, fixing [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649),

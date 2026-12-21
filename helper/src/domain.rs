@@ -60,6 +60,10 @@ pub struct ItemPlaintext {
     #[serde(default)]
     pub period: Option<u64>,
     pub uri: Zeroizing<String>,
+    #[serde(default)]
+    pub issuer: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -237,6 +241,8 @@ mod tests {
             secret: Zeroizing::new(secret.into()),
             period,
             uri: Zeroizing::new(uri.into()),
+            issuer: None,
+            name: None,
         }
     }
 
