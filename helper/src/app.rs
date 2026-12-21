@@ -77,13 +77,35 @@ fn check_source(source: i32) -> Result<()> {
     }
 }
 
-fn decode_view(cipher: &ItemCipher, item: EncryptedItem, unix: u64) -> Result<EntryView> {
+fn decrypt_item(cipher: &ItemCipher, item: &EncryptedItem) -> Result<ItemPlaintext> {
     let plain = cipher.decrypt(&item.data)?;
-    let parsed: ItemPlaintext =
-        serde_json::from_slice(&plain).map_err(|_| ErrorCode::VaultFormatChanged)?;
-    drop(plain);
-    let entry = build_entry(item.id, item.issuer, item.name, parsed);
+    serde_json::from_slice(&plain).map_err(|_| ErrorCode::VaultFormatChanged)
+}
+
+/// Both labels come from one source, the encrypted one first: the cleartext
+/// copy is what an older app wrote and is no longer updated. A label pair
+/// split across the two sources is not a layout the app writes.
+fn labels(item: &EncryptedItem, plain: &ItemPlaintext) -> Result<(String, String)> {
+    match (&plain.issuer, &plain.name, &item.issuer, &item.name) {
+        (Some(issuer), Some(name), _, _) | (None, None, Some(issuer), Some(name)) => {
+            Ok((issuer.clone(), name.clone()))
+        }
+        _ => Err(ErrorCode::VaultFormatChanged),
+    }
+}
+
+fn decode_view(cipher: &ItemCipher, item: EncryptedItem, unix: u64) -> Result<EntryView> {
+    let parsed = decrypt_item(cipher, &item)?;
+    let (issuer, account) = labels(&item, &parsed)?;
+    let entry = build_entry(item.id, issuer, account, parsed);
     Ok(view(&entry, unix))
+}
+
+fn hidden_from_cleartext(item: &EncryptedItem) -> Option<HiddenEntry> {
+    match (&item.issuer, &item.name) {
+        (Some(issuer), Some(name)) => Some(HiddenEntry::new(item.id.clone(), issuer, name)),
+        _ => None,
+    }
 }
 
 /// The storage-key record, checked to be keyring-backed and well formed.
@@ -198,12 +220,15 @@ fn item_cipher(
 }
 
 /// Every entry with its labels only, except `req.reveal`, which is computed
-/// in full. Labels are the vault's cleartext fields, so without `reveal`
-/// no ciphertext is touched; with it, only that item is decrypted.
+/// in full. Labels come from the cleartext fields where the record still has
+/// them; a record without them (Proton Authenticator 1.1.7 and later) is
+/// decrypted for its labels only, and its secret is dropped unread. When every
+/// record has cleartext labels and nothing is revealed, no ciphertext is
+/// touched.
 ///
-/// Without `reveal` the keyring is touched only with `allow_prompt`: the root
-/// key is then read and dropped, which shows the unlock prompt for a locked
-/// keyring, so privacy mode can unlock without revealing a code.
+/// Without a decryption the keyring is touched only with `allow_prompt`: the
+/// root key is then read and dropped, which shows the unlock prompt for a
+/// locked keyring, so privacy mode can unlock without revealing a code.
 pub fn codes_private(
     vault: &dyn VaultSource,
     keys: &dyn KeyProvider,
@@ -215,18 +240,17 @@ pub fn codes_private(
     let revealed = |item: &EncryptedItem| req.reveal.as_ref() == Some(&item.id);
     let mut entries = Vec::new();
     let mut found = false;
+    let mut unlabelled = false;
     snapshot.for_each_item(&mut |item| {
         if !valid_item_id(&item.id) {
             return Err(ErrorCode::VaultFormatChanged);
         }
         if revealed(&item) {
             found = true;
+        } else if let Some(hidden) = hidden_from_cleartext(&item) {
+            entries.push(PrivateEntry::Hidden(hidden));
         } else {
-            entries.push(PrivateEntry::Hidden(HiddenEntry::new(
-                item.id,
-                &item.issuer,
-                &item.name,
-            )));
+            unlabelled = true;
         }
         Ok(())
     })?;
@@ -234,16 +258,24 @@ pub fn codes_private(
         return Err(ErrorCode::ItemNotFound);
     }
 
-    if !found && req.allow_prompt {
-        drop(keys.root_key(keyring_id(&key_ref))?);
-    }
-    if found {
+    if !found && !unlabelled {
+        if req.allow_prompt {
+            drop(keys.root_key(keyring_id(&key_ref))?);
+        }
+    } else {
         let cipher = item_cipher(keys, &key_ref, req.allow_prompt)?;
         snapshot.for_each_item(&mut |item| {
             if revealed(&item) {
                 entries.push(PrivateEntry::Revealed(decode_view(
                     &cipher, item, req.unix,
                 )?));
+            } else if hidden_from_cleartext(&item).is_none() {
+                let parsed = decrypt_item(&cipher, &item)?;
+                let (issuer, name) = labels(&item, &parsed)?;
+                drop(parsed);
+                entries.push(PrivateEntry::Hidden(HiddenEntry::new(
+                    item.id, &issuer, &name,
+                )));
             }
             Ok(())
         })?;
