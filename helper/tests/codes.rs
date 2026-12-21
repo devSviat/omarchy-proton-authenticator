@@ -863,3 +863,223 @@ fn identical_labels_order_by_id_in_every_mode() {
         assert_eq!(ids, plain, "reveal {reveal:?}");
     }
 }
+
+fn plaintext_with_labels(uri: &str, issuer: &str, name: &str) -> String {
+    format!(
+        r#"{{"entryType":"Totp","id":"x","issuer":"{issuer}","name":"{name}","note":"","order":0,"period":30,"secret":"{SECRET}","uri":"{uri}"}}"#
+    )
+}
+
+/// A record as Proton Authenticator 1.1.7 (database v5) writes it: only `id`
+/// and `order` in cleartext, the labels inside the ciphertext.
+fn v5_item(id: &str, issuer: &str, name: &str) -> Value {
+    let uri = format!("otpauth://totp/{issuer}:{name}?secret={SECRET}&issuer={issuer}");
+    let data = seal(
+        &storage_key(&ROOT, &SALT),
+        &plaintext_with_labels(&uri, issuer, name),
+    );
+    obj(vec![
+        ("id", s(id)),
+        ("order", Value::Int(0)),
+        ("__encryptedData", bytes(&data)),
+    ])
+}
+
+fn mixed_vault(dir: &Path) -> ProtonIdbVault {
+    vault_with(
+        dir,
+        &key_ref(Some("adapter-1"), &SALT, 0),
+        &[
+            totp_item("t1", "GitHub", "me@example.com"),
+            v5_item("v1", "GitLab", "dev@example.com"),
+        ],
+    )
+}
+
+#[test]
+fn codes_read_labels_from_the_ciphertext_of_v5_records() {
+    let tmp = TempDir::new().unwrap();
+    let keys = FakeKeys::new(LockState::Unlocked);
+    let views = codes(&mixed_vault(tmp.path()), &keys, &req(None, false)).unwrap();
+
+    let key = base32_decode(SECRET).unwrap();
+    let expected = totp(&key, UNIX, 30, Algorithm::Sha1, 6);
+    assert_eq!(views.len(), 2);
+    assert_eq!(views[0].id, "t1");
+    assert_eq!(views[1].id, "v1");
+    assert_eq!(views[1].issuer, "GitLab");
+    assert_eq!(views[1].account, "dev@example.com");
+    assert_eq!(views[1].code.as_deref(), Some(expected.as_str()));
+}
+
+#[test]
+fn encrypted_labels_win_over_stale_cleartext() {
+    let tmp = TempDir::new().unwrap();
+    let uri = format!("otpauth://totp/New:new?secret={SECRET}");
+    let data = seal(
+        &storage_key(&ROOT, &SALT),
+        &plaintext_with_labels(&uri, "New", "new"),
+    );
+    let vault = vault_with(
+        tmp.path(),
+        &key_ref(Some("a"), &SALT, 0),
+        &[item("i1", "Old", "old", 0, data)],
+    );
+    let views = codes(
+        &vault,
+        &FakeKeys::new(LockState::Unlocked),
+        &req(None, false),
+    )
+    .unwrap();
+    assert_eq!(views[0].issuer, "New");
+    assert_eq!(views[0].account, "new");
+}
+
+#[test]
+fn a_record_without_labels_anywhere_is_a_format_change() {
+    let tmp = TempDir::new().unwrap();
+    let uri = format!("otpauth://totp/x?secret={SECRET}");
+    let data = seal(&storage_key(&ROOT, &SALT), &plaintext("Totp", &uri));
+    let vault = vault_with(
+        tmp.path(),
+        &key_ref(Some("a"), &SALT, 0),
+        &[obj(vec![
+            ("id", s("i1")),
+            ("order", Value::Int(0)),
+            ("__encryptedData", bytes(&data)),
+        ])],
+    );
+    let keys = FakeKeys::new(LockState::Unlocked);
+    assert_eq!(
+        codes(&vault, &keys, &req(None, false)).unwrap_err(),
+        ErrorCode::VaultFormatChanged
+    );
+    assert_eq!(
+        codes_private(&vault, &keys, &private_req(None, false)).unwrap_err(),
+        ErrorCode::VaultFormatChanged
+    );
+}
+
+#[test]
+fn private_decrypts_v5_records_for_their_labels_only() {
+    let tmp = TempDir::new().unwrap();
+    let keys = FakeKeys::new(LockState::Unlocked);
+    let entries =
+        codes_private(&mixed_vault(tmp.path()), &keys, &private_req(None, false)).unwrap();
+    let json = private_json(&entries);
+    assert_eq!(json.len(), 2);
+    assert_eq!(json[0]["id"], "t1");
+    assert_eq!(json[0]["issuer"], "GitHub");
+    assert_eq!(json[1]["id"], "v1");
+    assert_eq!(json[1]["issuer"], "GitLab");
+    assert_eq!(json[1]["account"], "dev@example.com");
+    json.iter().for_each(assert_hidden);
+    assert_eq!(keys.root_calls.get(), 1);
+}
+
+#[test]
+fn private_with_v5_records_follows_the_lock_rules() {
+    let tmp = TempDir::new().unwrap();
+    let vault = mixed_vault(tmp.path());
+    let err = codes_private(
+        &vault,
+        &FakeKeys::new(LockState::Locked),
+        &private_req(None, false),
+    )
+    .unwrap_err();
+    assert_eq!(err, ErrorCode::KeyringLocked);
+    let err = codes_private(
+        &vault,
+        &FakeKeys::new(LockState::Missing),
+        &private_req(None, false),
+    )
+    .unwrap_err();
+    assert_eq!(err, ErrorCode::KeyNotFound);
+
+    let keys = FakeKeys::new(LockState::Locked);
+    let entries = codes_private(&vault, &keys, &private_req(None, true)).unwrap();
+    assert_eq!(entries.len(), 2);
+    private_json(&entries).iter().for_each(assert_hidden);
+}
+
+#[test]
+fn private_reveal_of_a_v5_record_has_its_labels() {
+    let tmp = TempDir::new().unwrap();
+    let keys = FakeKeys::new(LockState::Unlocked);
+    let entries = codes_private(
+        &mixed_vault(tmp.path()),
+        &keys,
+        &private_req(Some("v1"), false),
+    )
+    .unwrap();
+    let json = private_json(&entries);
+    assert_eq!(json.len(), 2);
+    assert_hidden(&json[0]);
+    assert_eq!(json[1]["id"], "v1");
+    assert_eq!(json[1]["issuer"], "GitLab");
+    assert!(json[1]["code"].is_string());
+    assert_eq!(keys.root_calls.get(), 1);
+}
+
+fn record(props: Vec<(&str, Value)>, plaintext: &str) -> Value {
+    let mut props = props;
+    props.push(("order", Value::Int(0)));
+    props.push((
+        "__encryptedData",
+        bytes(&seal(&storage_key(&ROOT, &SALT), plaintext)),
+    ));
+    obj(props)
+}
+
+#[test]
+fn labels_split_across_cleartext_and_ciphertext_are_a_format_change() {
+    let uri = format!("otpauth://totp/x?secret={SECRET}");
+    let only_name = format!(
+        r#"{{"entryType":"Totp","name":"n","period":30,"secret":"{SECRET}","uri":"{uri}"}}"#
+    );
+    let bad_type = format!(
+        r#"{{"entryType":"Totp","issuer":5,"name":"n","period":30,"secret":"{SECRET}","uri":"{uri}"}}"#
+    );
+    let cases = [
+        record(vec![("id", s("i1")), ("issuer", s("I"))], &only_name),
+        record(
+            vec![("id", s("i1")), ("name", s("n"))],
+            &plaintext("Totp", &uri),
+        ),
+        record(vec![("id", s("i1"))], &bad_type),
+    ];
+    for bad in cases {
+        let tmp = TempDir::new().unwrap();
+        let vault = vault_with(tmp.path(), &key_ref(Some("a"), &SALT, 0), &[bad]);
+        let keys = FakeKeys::new(LockState::Unlocked);
+        assert_eq!(
+            codes(&vault, &keys, &req(None, false)).unwrap_err(),
+            ErrorCode::VaultFormatChanged
+        );
+        assert_eq!(
+            codes_private(&vault, &keys, &private_req(None, false)).unwrap_err(),
+            ErrorCode::VaultFormatChanged
+        );
+    }
+}
+
+#[test]
+fn private_reveal_of_a_v5_record_follows_the_lock_rules() {
+    let tmp = TempDir::new().unwrap();
+    let vault = mixed_vault(tmp.path());
+    let err = codes_private(
+        &vault,
+        &FakeKeys::new(LockState::Locked),
+        &private_req(Some("v1"), false),
+    )
+    .unwrap_err();
+    assert_eq!(err, ErrorCode::KeyringLocked);
+
+    let err = codes_private(
+        &vault,
+        &FailingKeys(ErrorCode::KeyNotFound),
+        &private_req(None, true),
+    )
+    .unwrap_err();
+    assert_eq!(err, ErrorCode::KeyNotFound);
+}

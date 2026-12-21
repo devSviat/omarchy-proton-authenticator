@@ -43,8 +43,10 @@ impl fmt::Debug for StorageKeyRef {
 
 pub struct EncryptedItem {
     pub id: String,
-    pub issuer: String,
-    pub name: String,
+    /// Cleartext labels. Proton Authenticator 1.1.7 (database v5) stopped
+    /// writing them; records it has not rewritten since still carry them.
+    pub issuer: Option<String>,
+    pub name: Option<String>,
     pub data: Vec<u8>,
 }
 
@@ -431,6 +433,14 @@ fn string_field(record: &Value, name: &str) -> Result<String> {
     }
 }
 
+fn optional_string_field(record: &Value, name: &str) -> Result<Option<String>> {
+    match ssv::get(record, name) {
+        None => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(_) => Err(ErrorCode::VaultFormatChanged),
+    }
+}
+
 fn int_field(record: &Value, name: &str) -> Result<i32> {
     match ssv::get(record, name) {
         Some(Value::Int(n)) => Ok(*n),
@@ -487,8 +497,8 @@ fn read_items(matched: &Matched, f: &mut dyn FnMut(EncryptedItem) -> Result<()>)
             let record = ssv::decode(blob)?;
             let item = EncryptedItem {
                 id: string_field(&record, "id")?,
-                issuer: string_field(&record, "issuer")?,
-                name: string_field(&record, "name")?,
+                issuer: optional_string_field(&record, "issuer")?,
+                name: optional_string_field(&record, "name")?,
                 data: bytes_field(&record, "__encryptedData")?,
             };
             drop(record);
