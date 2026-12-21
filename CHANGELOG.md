@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.4 — 2026-12-21
 
 - Fix: Proton Authenticator 1.1.7 (database v5) no longer stores the issuer and account
   labels in cleartext, and every panel showed "Vault format not recognised". The helper
   now reads the labels from the decrypted item, falling back to the cleartext copy that
   records not rewritten since the upgrade still carry. Privacy mode decrypts such items
   for their labels only and still computes at most one code.
+- Tested with Proton Authenticator 1.1.7.
+- Dependencies: rusqlite 0.44.0 (tests only).
 
 ## 0.1.3 — 2026-12-10
 
