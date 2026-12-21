@@ -19,7 +19,7 @@ were not audited, and nothing here is a claim about them.
 ## Requirements
 
 - Omarchy 4: developed on 4.0.6, tested on 4.5.0, 4.6.0 and 4.6.1.
-- The official app, `proton-authenticator` 1.1.x (AUR: `proton-authenticator-bin`), set
+- The official app, `proton-authenticator` 1.1.x, tested up to 1.1.7 (AUR: `proton-authenticator-bin`), set
   up and synced at least once, with its key stored in the system keyring (the default).
 - A Secret Service keyring. Omarchy ships `gnome-keyring`.
 - Packages `install.sh` checks for, by Arch package name:
@@ -121,7 +121,8 @@ Set in the bar widget's settings or with `omarchy bar set`:
   SQLite. The helper has no network code.
 - Codes go to `wl-copy --sensitive`, held by a detached process that clears the clipboard
   after the timeout if it still holds the code.
-- Privacy mode decrypts at most one entry per request.
+- Privacy mode computes at most one code per request. Since app 1.1.7 the labels are
+  encrypted too, so listing them decrypts each item; its seed is dropped unread.
 
 The full threat model, including what the plugin does not protect against, is in
 [docs/security.md](docs/security.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
