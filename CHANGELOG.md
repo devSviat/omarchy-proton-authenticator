@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Tested on Omarchy 4.6.2: works unchanged.
+
 ## 0.1.4 — 2026-12-21
 
 - Fix: Proton Authenticator 1.1.7 (database v5) no longer stores the issuer and account
