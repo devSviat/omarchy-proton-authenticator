@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Tested on Omarchy 4.6.2: works unchanged.
+- Tested on Omarchy 4.6.2 and 4.6.3: works unchanged.
 
 ## 0.1.4 — 2026-12-21
 
